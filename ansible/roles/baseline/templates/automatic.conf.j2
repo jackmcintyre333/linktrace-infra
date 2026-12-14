@@ -1,0 +1,16 @@
+# {{ ansible_managed }}
+[commands]
+upgrade_type = security
+random_sleep = 300
+network_online_timeout = 60
+download_updates = yes
+apply_updates = yes
+# Never reboot on its own: the node is replaced nightly by the scale-to-zero
+# schedule, which boots the latest AMI anyway.
+reboot = never
+
+[emitters]
+emit_via = stdio
+
+[base]
+debuglevel = 1

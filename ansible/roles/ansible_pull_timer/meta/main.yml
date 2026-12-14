@@ -1,0 +1,13 @@
+---
+galaxy_info:
+  role_name: ansible_pull_timer
+  namespace: linktrace
+  author: LinkTrace
+  description: Periodic ansible-pull re-convergence
+  license: MIT
+  min_ansible_version: "2.17"
+  platforms:
+    - name: Amazon Linux
+      versions:
+        - "2023"
+dependencies: []

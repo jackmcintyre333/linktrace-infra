@@ -1,0 +1,51 @@
+---
+# LinkTrace node configuration. Runs ON the node, as root, via ansible-pull.
+#
+# ---------------------------------------------------------------------------
+# User-data contract (implemented by the Terraform launch template; keep both
+# sides in step):
+#
+#   1. Write /etc/linktrace/node.env (KEY=value lines, no quotes):
+#        AWS_REGION=us-east-2
+#        ENV=prod
+#        DATA_VOLUME_ID=vol-0123456789abcdef0
+#        INFRA_REPO=https://github.com/jackmcintyre333/linktrace-infra.git
+#   2. aws ec2 attach-volume --volume-id $DATA_VOLUME_ID --device /dev/sdf,
+#      retrying for ~5 min (it may still be detaching from the old node).
+#   3. dnf install -y ansible-core git
+#   4. REF=$(aws ssm get-parameter --name /linktrace/prod/ansible_ref \
+#             --query Parameter.Value --output text)
+#   5. ansible-pull -U $INFRA_REPO -C $REF -d /opt/linktrace-infra \
+#        -i ansible/inventory/localhost.yml ansible/site.yml
+#   All output goes to /var/log/linktrace-boot.log.
+#
+# Only ansible.builtin modules are used, so the node needs nothing beyond
+# ansible-core (no collections to install before the first run).
+# After boot, the ansible_pull_timer role re-runs steps 4-5 every 30 minutes.
+# ---------------------------------------------------------------------------
+
+- name: Configure the LinkTrace k3s node
+  hosts: linktrace_node
+  connection: local
+  gather_facts: true
+
+  pre_tasks:
+    - name: Read node facts written by user-data
+      ansible.builtin.slurp:
+        src: /etc/linktrace/node.env
+      register: linktrace_node_env_raw
+      failed_when: false
+
+    - name: Parse node facts
+      ansible.builtin.set_fact:
+        linktrace_node_env: >-
+          {{ dict((linktrace_node_env_raw.content | default('') | b64decode).splitlines()
+             | map('regex_search', '^([A-Z_]+)=(.*)$', '\1', '\2') | select | list) }}
+
+  roles:
+    - role: baseline
+    - role: data_volume
+    - role: cloudwatch_agent
+    - role: k3s
+    - role: argocd_bootstrap
+    - role: ansible_pull_timer

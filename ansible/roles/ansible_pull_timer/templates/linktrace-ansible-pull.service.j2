@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Re-apply LinkTrace node configuration (ansible-pull)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flock -n /run/linktrace-ansible-pull.lock /usr/local/sbin/linktrace-ansible-pull
+StandardOutput=append:{{ ansible_pull_timer_log }}
+StandardError=append:{{ ansible_pull_timer_log }}

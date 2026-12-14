@@ -1,0 +1,11 @@
+---
+# ansible-lint settings for `ansible-lint ansible/` (CI lint job).
+profile: production
+exclude_paths:
+  - .github/
+  - envs/
+  - modules/
+  - bootstrap/
+  - ansible/molecule/default/.cache/
+# Role variables are prefixed with the role name; playbook-level facts use
+# the linktrace_ prefix.

@@ -1,0 +1,14 @@
+---
+# AL2023 package. To pin, set e.g. "amazon-cloudwatch-agent-1.300057.0".
+cloudwatch_agent_package: amazon-cloudwatch-agent
+cloudwatch_agent_namespace: LinkTrace
+cloudwatch_agent_log_group: /linktrace/prod/host
+cloudwatch_agent_interval_seconds: 60
+cloudwatch_agent_disk_paths:
+  - /
+  - /data
+cloudwatch_agent_log_files:
+  - /var/log/linktrace-boot.log
+  - /var/log/ansible-pull.log
+  - /var/log/cloud-init-output.log
+cloudwatch_agent_config_path: /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json

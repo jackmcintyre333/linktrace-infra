@@ -1,0 +1,21 @@
+---
+# Stable channel as of 2026-12-14. Bump deliberately: the node picks it up on
+# its next ansible-pull run and restarts k3s.
+k3s_version: v1.37.3+k3s1
+k3s_selinux_rpm_url: https://github.com/k3s-io/k3s-selinux/releases/download/v1.6.stable.1/k3s-selinux-1.6-1.el9.noarch.rpm
+k3s_rpm_key_url: https://rpm.rancher.io/public.key
+k3s_node_name: linktrace-node
+k3s_ready_timeout_seconds: 300
+
+k3s_arch_assets:
+  aarch64: {binary: k3s-arm64, checksums: sha256sum-arm64.txt}
+  x86_64: {binary: k3s, checksums: sha256sum-amd64.txt}
+k3s_asset: "{{ k3s_arch_assets[ansible_facts['architecture']] }}"
+k3s_release_url: "https://github.com/k3s-io/k3s/releases/download/{{ k3s_version | urlencode }}"
+
+# Fluent Bit (gitops DaemonSet) keeps its tail offsets here via hostPath.
+k3s_fluent_bit_state_dir: /var/fluent-bit/state
+# SELinux type the Fluent Bit pod must run as to read container logs
+# (container_log_t under /var/log/containers and /var/log/pods). Provided by
+# container-selinux; checked below.
+k3s_log_reader_selinux_type: container_logreader_t

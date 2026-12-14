@@ -1,0 +1,6 @@
+---
+# Controller-side only (CI / Molecule). The node itself needs no collections:
+# every role uses ansible.builtin modules.
+collections:
+  - name: community.docker
+    version: ">=3.13.0,<5.0.0"

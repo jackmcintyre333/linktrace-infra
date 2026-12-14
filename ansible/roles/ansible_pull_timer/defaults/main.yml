@@ -1,0 +1,8 @@
+---
+ansible_pull_timer_interval: 30min
+ansible_pull_timer_randomized_delay: 5m
+ansible_pull_timer_ref_parameter: /linktrace/prod/ansible_ref
+ansible_pull_timer_checkout_dir: /opt/linktrace-infra
+ansible_pull_timer_log: /var/log/ansible-pull.log
+# Set false in containers (Molecule): files are written but not enabled.
+ansible_pull_timer_enable: true

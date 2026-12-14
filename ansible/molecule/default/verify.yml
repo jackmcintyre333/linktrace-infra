@@ -1,0 +1,55 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Read rendered files
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      register: verify_files
+      loop:
+        - /etc/dnf/automatic.conf
+        - /etc/sysctl.d/90-linktrace.conf
+        - /etc/systemd/journald.conf.d/90-linktrace.conf
+        - /etc/dnf/vars/releasever
+        - /etc/systemd/system/linktrace-ansible-pull.timer
+        - /usr/local/sbin/linktrace-ansible-pull
+
+    - name: Index file contents
+      ansible.builtin.set_fact:
+        verify_content: "{{ dict(verify_files.results | map(attribute='item') | zip(verify_files.results | map(attribute='content') | map('b64decode'))) }}"
+
+    - name: Check security-only automatic updates
+      ansible.builtin.assert:
+        that:
+          - "'upgrade_type = security' in verify_content['/etc/dnf/automatic.conf']"
+          - "'apply_updates = yes' in verify_content['/etc/dnf/automatic.conf']"
+          - "'reboot = never' in verify_content['/etc/dnf/automatic.conf']"
+
+    - name: Check kubelet-protected sysctls
+      ansible.builtin.assert:
+        that:
+          - "'kernel.panic = 10' in verify_content['/etc/sysctl.d/90-linktrace.conf']"
+          - "'vm.overcommit_memory = 1' in verify_content['/etc/sysctl.d/90-linktrace.conf']"
+          - "'vm.panic_on_oom = 0' in verify_content['/etc/sysctl.d/90-linktrace.conf']"
+          - "'net.ipv4.ip_forward' not in verify_content['/etc/sysctl.d/90-linktrace.conf']"
+
+    - name: Check journald cap and release tracking
+      ansible.builtin.assert:
+        that:
+          - "'SystemMaxUse=200M' in verify_content['/etc/systemd/journald.conf.d/90-linktrace.conf']"
+          - "verify_content['/etc/dnf/vars/releasever'] | trim == 'latest'"
+
+    - name: Check the ansible-pull timer reads the ref from SSM
+      ansible.builtin.assert:
+        that:
+          - "'OnUnitActiveSec=30min' in verify_content['/etc/systemd/system/linktrace-ansible-pull.timer']"
+          - "'/linktrace/prod/ansible_ref' in verify_content['/usr/local/sbin/linktrace-ansible-pull']"
+
+    - name: Gather installed packages
+      ansible.builtin.package_facts:
+
+    - name: Check baseline packages are installed
+      ansible.builtin.assert:
+        that: item in ansible_facts.packages
+      loop: [audit, chrony, dnf-automatic, container-selinux]

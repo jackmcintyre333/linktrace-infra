@@ -1,0 +1,23 @@
+---
+- name: Persist SELinux mode
+  ansible.builtin.lineinfile:
+    path: /etc/selinux/config
+    regexp: "^SELINUX="
+    line: "SELINUX={{ baseline_selinux_state }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Read current SELinux mode
+  ansible.builtin.command:
+    cmd: getenforce
+  register: baseline_getenforce
+  changed_when: false
+
+- name: Switch SELinux to enforcing now
+  ansible.builtin.command:
+    cmd: setenforce 1
+  when:
+    - baseline_selinux_state == 'enforcing'
+    - baseline_getenforce.stdout | trim == 'Permissive'
+  changed_when: true

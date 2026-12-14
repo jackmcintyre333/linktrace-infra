@@ -1,0 +1,97 @@
+---
+- name: Create the bootstrap manifest directory
+  ansible.builtin.file:
+    path: "{{ argocd_bootstrap_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Render namespace, project and root Application
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "{{ argocd_bootstrap_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0600"
+  loop:
+    - namespace.yaml
+    - project.yaml
+    - root-app.yaml
+    - argocd-cm-patch.yaml
+
+- name: Create the argocd namespace
+  ansible.builtin.command:
+    cmd: "{{ argocd_bootstrap_kubectl }} apply -f {{ argocd_bootstrap_dir }}/namespace.yaml"
+  register: argocd_bootstrap_ns
+  changed_when: argocd_bootstrap_ns.stdout_lines | reject('search', 'unchanged$') | list | length > 0
+
+- name: Download the pinned Argo CD core manifest
+  ansible.builtin.get_url:
+    url: "{{ argocd_bootstrap_manifest_url }}"
+    dest: "{{ argocd_bootstrap_dir }}/core-install-{{ argocd_bootstrap_version }}.yaml"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Read the Argo CD version last applied on this node
+  ansible.builtin.slurp:
+    src: "{{ argocd_bootstrap_dir }}/applied-version"
+  register: argocd_bootstrap_applied
+  failed_when: false
+
+# Server-side apply: the Application CRD is too large for client-side apply.
+- name: Install Argo CD core
+  ansible.builtin.command:
+    cmd: >-
+      {{ argocd_bootstrap_kubectl }} apply -n {{ argocd_bootstrap_namespace }}
+      --server-side --force-conflicts
+      -f {{ argocd_bootstrap_dir }}/core-install-{{ argocd_bootstrap_version }}.yaml
+  when: (argocd_bootstrap_applied.content | default('') | b64decode | trim) != argocd_bootstrap_version
+  changed_when: true
+
+- name: Record the applied Argo CD version
+  ansible.builtin.copy:
+    dest: "{{ argocd_bootstrap_dir }}/applied-version"
+    content: "{{ argocd_bootstrap_version }}\n"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Wait for the Argo CD CRDs
+  ansible.builtin.command:
+    cmd: >-
+      {{ argocd_bootstrap_kubectl }} wait --for=condition=Established
+      crd/applications.argoproj.io crd/appprojects.argoproj.io
+      --timeout={{ argocd_bootstrap_timeout_seconds }}s
+  changed_when: false
+
+- name: Let app-of-apps sync waves wait for child Application health
+  ansible.builtin.command:
+    cmd: >-
+      {{ argocd_bootstrap_kubectl }} -n {{ argocd_bootstrap_namespace }}
+      patch configmap argocd-cm --type merge
+      --patch-file {{ argocd_bootstrap_dir }}/argocd-cm-patch.yaml
+  register: argocd_bootstrap_cm
+  changed_when: "'no change' not in argocd_bootstrap_cm.stdout"
+
+- name: Wait for the Argo CD controllers
+  ansible.builtin.command:
+    cmd: >-
+      {{ argocd_bootstrap_kubectl }} -n {{ argocd_bootstrap_namespace }}
+      rollout status {{ item }} --timeout={{ argocd_bootstrap_timeout_seconds }}s
+  loop:
+    - statefulset/argocd-application-controller
+    - deployment/argocd-repo-server
+  changed_when: false
+
+# Core mode has no API server, which is what normally creates the default
+# project, so it is declared here.
+- name: Apply the default project and the root Application
+  ansible.builtin.command:
+    cmd: >-
+      {{ argocd_bootstrap_kubectl }} apply
+      -f {{ argocd_bootstrap_dir }}/project.yaml
+      -f {{ argocd_bootstrap_dir }}/root-app.yaml
+  register: argocd_bootstrap_root
+  changed_when: argocd_bootstrap_root.stdout_lines | reject('search', 'unchanged$') | list | length > 0

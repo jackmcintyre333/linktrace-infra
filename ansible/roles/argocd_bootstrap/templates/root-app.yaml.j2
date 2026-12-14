@@ -1,0 +1,20 @@
+# {{ ansible_managed }}
+# App-of-apps root: everything else is declared in linktrace-gitops.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: {{ argocd_bootstrap_namespace }}
+spec:
+  project: default
+  source:
+    repoURL: {{ argocd_bootstrap_gitops_repo }}
+    targetRevision: {{ argocd_bootstrap_gitops_revision }}
+    path: {{ argocd_bootstrap_gitops_path }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{ argocd_bootstrap_namespace }}
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

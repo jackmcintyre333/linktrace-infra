@@ -1,0 +1,10 @@
+---
+# Volume id comes from /etc/linktrace/node.env (written by user-data).
+data_volume_id: "{{ linktrace_node_env.DATA_VOLUME_ID | default('') }}"
+data_volume_mount_point: /data
+data_volume_fstype: xfs
+data_volume_wait_seconds: 300
+# postgres:16-alpine runs as uid/gid 70.
+data_volume_postgres_dir: /data/postgres
+data_volume_postgres_uid: 70
+data_volume_postgres_gid: 70
