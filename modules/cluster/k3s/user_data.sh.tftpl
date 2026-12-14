@@ -1,0 +1,49 @@
+#!/bin/bash
+# LinkTrace node bootstrap. Rendered by Terraform; everything after attaching
+# the data volume is Ansible (ansible-pull from linktrace-infra).
+set -euo pipefail
+exec > >(tee -a /var/log/linktrace-boot.log) 2>&1
+echo "== linktrace boot $(date -u +%FT%TZ)"
+
+mkdir -p /etc/linktrace
+cat > /etc/linktrace/node.env <<EOT
+AWS_REGION=${region}
+ENV=prod
+DATA_VOLUME_ID=${data_volume_id}
+INFRA_REPO=${infra_repo}
+SSM_PREFIX=${ssm_prefix}
+EOT
+chmod 0644 /etc/linktrace/node.env
+export AWS_REGION=${region} AWS_DEFAULT_REGION=${region}
+
+TOKEN=$(curl -fsS -X PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 300")
+INSTANCE_ID=$(curl -fsS -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/instance-id)
+
+# The volume may still be detaching from the node this one replaced.
+attached=false
+for _ in $(seq 1 60); do
+  state=$(aws ec2 describe-volumes --volume-ids "${data_volume_id}" --query 'Volumes[0].State' --output text)
+  owner=$(aws ec2 describe-volumes --volume-ids "${data_volume_id}" --query 'Volumes[0].Attachments[0].InstanceId' --output text)
+  if [ "$owner" = "$INSTANCE_ID" ]; then attached=true; break; fi
+  if [ "$state" = "available" ]; then
+    aws ec2 attach-volume --volume-id "${data_volume_id}" --instance-id "$INSTANCE_ID" --device /dev/sdf && attached=true && break
+  fi
+  echo "data volume is $state (attached to $owner); waiting"
+  sleep 5
+done
+if [ "$attached" != "true" ]; then
+  echo "ERROR: could not attach ${data_volume_id}" >&2
+  exit 1
+fi
+
+dev="/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_$(echo "${data_volume_id}" | tr -d '-')"
+for _ in $(seq 1 60); do [ -e "$dev" ] && break; sleep 2; done
+echo "data volume at $dev"
+
+dnf install -y ansible-core git
+
+REF=$(aws ssm get-parameter --name "${ssm_prefix}/ansible_ref" --query Parameter.Value --output text)
+echo "ansible-pull ${infra_repo} @ $REF"
+ansible-pull -U "${infra_repo}" -C "$REF" -d /opt/linktrace-infra \
+  -i ansible/inventory/localhost.yml ansible/site.yml 2>&1 | tee -a /var/log/ansible-pull.log
+echo "== linktrace boot finished $(date -u +%FT%TZ)"
