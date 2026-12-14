@@ -1,0 +1,337 @@
+name: CI
+
+# One pipeline for Terraform and Ansible:
+#
+#   lint ─┬─ terraform-checks ─ plan ─────────────┬─► deploy (main only, needs approval)
+#         └─ ansible-lint ─ molecule (ansible/**) ┘
+#
+# PRs stop at plan (summary posted on the PR). On main, `deploy` waits for
+# approval in the "prod" environment, applies exactly the saved plan, cuts a
+# vX.Y.Z release and points the nodes' ansible-pull at it.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  TF_VERSION: 1.11.3
+  TFLINT_VERSION: v0.58.0
+  CHECKOV_VERSION: 3.2.469
+  AWS_REGION: us-east-2
+  PLAN_ROLE: arn:aws:iam::831665361266:role/linktrace-ci-plan
+  APPLY_ROLE: arn:aws:iam::831665361266:role/linktrace-ci-apply
+  STATE_BUCKET: linktrace-tfstate-831665361266
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      ansible: ${{ steps.filter.outputs.ansible }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Detect Ansible changes
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            ansible:
+              - 'ansible/**'
+              - '.ansible-lint'
+              - '.github/workflows/ci.yml'
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Conventional Commit subjects
+        if: github.event_name == 'pull_request'
+        run: >-
+          bash .github/scripts/check-commits.sh
+          "${{ github.event.pull_request.base.sha }}"
+          "${{ github.event.pull_request.head.sha }}"
+
+      # Squash merges use the PR title as the commit subject.
+      - name: Conventional PR title
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if ! grep -qE '^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._/-]+\))?!?: .+' <<<"$TITLE"; then
+            echo "::error::PR title is not a Conventional Commit: \"${TITLE}\""
+            exit 1
+          fi
+
+      - name: YAML (yamllint)
+        run: |
+          pip install yamllint==1.37.1
+          yamllint --strict .
+
+      - name: Workflows (actionlint + shellcheck)
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 -color
+
+      - name: Shell scripts (syntax)
+        run: for f in scripts/*.sh .github/scripts/*.sh; do bash -n "$f"; done
+
+  terraform-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive -diff
+
+      - name: terraform validate (bootstrap, envs/prod)
+        run: |
+          for dir in bootstrap envs/prod; do
+            echo "== ${dir}"
+            terraform -chdir="$dir" init -backend=false
+            terraform -chdir="$dir" validate
+          done
+
+      - name: Set up TFLint
+        uses: terraform-linters/setup-tflint@v4
+        with:
+          tflint_version: ${{ env.TFLINT_VERSION }}
+
+      - name: tflint
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # plugin download rate limit
+        run: |
+          tflint --init --config "$PWD/.tflint.hcl"
+          tflint --recursive --config "$PWD/.tflint.hcl" -f compact
+
+      - name: checkov
+        run: |
+          pip install "checkov==${CHECKOV_VERSION}"
+          checkov -d . --config-file .checkov.yaml
+
+  plan:
+    needs: [lint, terraform-checks]
+    # Fork PRs get no OIDC token, so they stop after the static checks.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    env:
+      TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
+      TF_VAR_cloudflare_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      # Phase 1 has no Cloudflare resources; the provider still wants a
+      # well-formed token, so a 40-character placeholder stands in.
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN || 'phase1-unused-cloudflare-token-placehold' }}
+    outputs:
+      plan_key: ${{ steps.save.outputs.key }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check required secrets
+        run: |
+          if [[ -z "$TF_VAR_alert_email" ]]; then
+            echo "::error::Repository secret ALERT_EMAIL is not set (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: AWS credentials (read-only plan role)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.PLAN_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: plan-${{ github.run_id }}
+
+      - name: terraform init
+        working-directory: envs/prod
+        run: terraform init
+
+      - name: terraform plan
+        id: plan
+        working-directory: envs/prod
+        run: |
+          set +e
+          terraform plan -lock-timeout=5m -out=tfplan -detailed-exitcode
+          code=$?
+          set -e
+          if [[ $code -eq 1 ]]; then exit 1; fi
+          echo "changes=$([[ $code -eq 2 ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          terraform show -no-color tfplan > plan.txt
+
+      - name: Plan summary
+        working-directory: envs/prod
+        env:
+          CHANGES: ${{ steps.plan.outputs.changes }}
+        run: |
+          {
+            echo "### Terraform plan (envs/prod)"
+            echo ""
+            grep -E '^Plan:|^No changes' plan.txt || true
+            echo ""
+            echo "<details><summary>Full plan</summary>"
+            echo ""
+            echo '```'
+            head -c 55000 plan.txt
+            echo '```'
+            echo "</details>"
+          } > summary.md
+          cat summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment plan on PR
+        if: github.event_name == 'pull_request'
+        working-directory: envs/prod
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh pr comment "$PR" --body-file summary.md --edit-last --create-if-none
+
+      # Private S3, not a GitHub artifact: the repo is public and a plan file
+      # contains sensitive inputs.
+      - name: Save plan for deploy
+        id: save
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        working-directory: envs/prod
+        run: |
+          key="plans/${GITHUB_SHA}-${GITHUB_RUN_ID}.tfplan"
+          aws s3 cp tfplan "s3://${STATE_BUCKET}/${key}"
+          echo "key=${key}" >> "$GITHUB_OUTPUT"
+
+  ansible-lint:
+    needs: [lint, changes]
+    if: needs.changes.outputs.ansible == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: ansible-lint
+        run: |
+          pip install -r ansible/requirements-dev.txt
+          ansible-lint ansible/
+
+  molecule:
+    needs: ansible-lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: molecule test
+        run: |
+          pip install -r ansible/requirements-dev.txt
+          cd ansible && molecule test --all
+
+  deploy:
+    needs: [plan, ansible-lint, molecule]
+    # ansible-lint/molecule are skipped when ansible/ is untouched; skipped
+    # is fine, failed or cancelled is not.
+    if: >-
+      always()
+      && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      && needs.plan.result == 'success'
+      && !contains(fromJSON('["failure", "cancelled"]'), needs.ansible-lint.result)
+      && !contains(fromJSON('["failure", "cancelled"]'), needs.molecule.result)
+    runs-on: ubuntu-latest
+    environment: prod
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
+      TF_VAR_cloudflare_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN || 'phase1-unused-cloudflare-token-placehold' }}
+      PLAN_KEY: ${{ needs.plan.outputs.plan_key }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tags, for the version calculation
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: AWS credentials (apply role, prod environment only)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.APPLY_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: deploy-${{ github.run_id }}
+
+      # Exactly the plan that was reviewed. If anything changed in between,
+      # terraform refuses the stale plan and nothing is applied.
+      - name: terraform apply (saved plan)
+        working-directory: envs/prod
+        run: |
+          terraform init
+          aws s3 cp "s3://${STATE_BUCKET}/${PLAN_KEY}" tfplan
+          terraform apply -lock-timeout=5m tfplan
+
+      - name: Calculate next version
+        id: version
+        run: bash scripts/next_version.sh --github
+
+      - name: Release and point nodes at it
+        if: steps.version.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.next }}
+        run: |
+          tag="v${VERSION}"
+          if git ls-remote --exit-code --tags origin "refs/tags/${tag}" >/dev/null; then
+            echo "::warning::${tag} already exists; leaving ansible_ref unchanged."
+            exit 0
+          fi
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --generate-notes
+          aws ssm put-parameter --name /linktrace/prod/ansible_ref --value "$tag" --overwrite
+          echo "### Released ${tag}; nodes converge to it within 30 minutes (ansible-pull timer)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: No release
+        if: steps.version.outputs.release != 'true'
+        run: echo "### Applied; no feat/fix commits since the last tag, ansible_ref unchanged" >> "$GITHUB_STEP_SUMMARY"
