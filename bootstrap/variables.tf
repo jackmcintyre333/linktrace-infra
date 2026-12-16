@@ -22,6 +22,18 @@ variable "infra_repo" {
   default     = "linktrace-infra"
 }
 
+variable "github_owner_id" {
+  description = "Numeric ID of github_owner; GitHub puts it in the OIDC subject."
+  type        = string
+  default     = "131042229"
+}
+
+variable "infra_repo_id" {
+  description = "Numeric ID of infra_repo; GitHub puts it in the OIDC subject."
+  type        = string
+  default     = "1496994308"
+}
+
 variable "allowed_instance_types" {
   description = "Instance types the apply role may launch. Anything bigger breaks the $20/month project cap."
   type        = list(string)
