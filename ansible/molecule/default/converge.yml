@@ -10,6 +10,7 @@
       ansible.builtin.dnf:
         name:
           - python3
+          - sysctl-defaults  # owns /etc/sysctl.d
           - systemd
           - util-linux
         state: present
