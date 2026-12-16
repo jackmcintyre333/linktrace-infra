@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+{{ ansible_pull_timer_log }} {
+    weekly
+    rotate 4
+    maxsize 10M
+    compress
+    missingok
+    notifempty
+    copytruncate
+}

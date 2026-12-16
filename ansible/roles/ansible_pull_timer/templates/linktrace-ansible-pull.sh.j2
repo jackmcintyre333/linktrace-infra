@@ -1,0 +1,19 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# Re-converges this node to the infra release named in SSM. Run by
+# linktrace-ansible-pull.timer; safe to run by hand.
+set -euo pipefail
+
+set -a
+# shellcheck disable=SC1091
+. /etc/linktrace/node.env
+set +a
+
+ref=$(aws ssm get-parameter --region "$AWS_REGION" \
+  --name {{ ansible_pull_timer_ref_parameter }} \
+  --query Parameter.Value --output text)
+
+echo "=== $(date -u +%FT%TZ) ansible-pull ${INFRA_REPO}@${ref}"
+exec ansible-pull --clean -U "$INFRA_REPO" -C "$ref" \
+  -d {{ ansible_pull_timer_checkout_dir }} \
+  -i ansible/inventory/localhost.yml ansible/site.yml

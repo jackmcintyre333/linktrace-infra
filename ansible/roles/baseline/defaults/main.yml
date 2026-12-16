@@ -1,0 +1,23 @@
+---
+# Set false in containers (Molecule): skips services, sysctl application,
+# swap and SELinux mode changes, which need a real kernel and systemd.
+baseline_manage_system: true
+
+baseline_packages:
+  - audit
+  - chrony
+  - dnf-automatic
+  - logrotate
+  - container-selinux
+  - policycoreutils-python-utils
+  - python3-libselinux
+
+# AL2023 locks dnf to the AMI's release; "latest" lets dnf-automatic actually
+# fetch security updates between AMI releases.
+baseline_dnf_releasever: latest
+
+baseline_selinux_state: enforcing
+baseline_journald_max_use: 200M
+baseline_swapfile_path: /swapfile
+baseline_swapfile_size_mb: 2048
+baseline_swappiness: 10

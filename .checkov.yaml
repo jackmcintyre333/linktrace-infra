@@ -1,0 +1,41 @@
+# Checkov settings for CI. Every skip is a deliberate trade-off for a
+# single-node project on a hard $20/month AWS budget, or a false positive.
+# Review this list when the budget or threat model changes.
+framework:
+  - terraform
+compact: true
+quiet: true
+skip-check:
+  # --- Cost: customer-managed KMS keys are $1/month each (5+ keys = 25% of budget).
+  #     AWS-managed keys (SSE-S3, aws/ssm, aws/ebs, CloudWatch default) are used instead.
+  - CKV_AWS_145   # S3 SSE-KMS
+  - CKV_AWS_158   # CloudWatch log group KMS
+  - CKV_AWS_189   # EBS with CMK (volume is still encrypted with aws/ebs)
+  - CKV_AWS_337   # SSM params with CMK (SecureString uses aws/ssm)
+  - CKV_AWS_26    # SNS encryption: aws/sns blocks EventBridge/CloudWatch publishing; a CMK costs money. Topic carries alarm text only.
+  # --- Cost / scale: not worth it for one bucket of state and 14 days of dumps.
+  - CKV_AWS_144   # S3 cross-region replication
+  - CKV_AWS_18    # S3 access logging
+  - CKV2_AWS_62   # S3 event notifications
+  - CKV2_AWS_11   # VPC flow logs (paid ingestion; SG has no ingress at all)
+  - CKV_AWS_338   # 1-year log retention: 7 days keeps CloudWatch inside the free tier
+  - CKV_AWS_21    # backup bucket versioning: dumps are write-once, expire after 14 days
+  # --- Architecture: no NAT gateway (~$33/month) means the node needs a public IPv4.
+  #     It has zero inbound rules; access is SSM Session Manager + outbound Cloudflare Tunnel.
+  - CKV_AWS_88    # public IP on launch template
+  # --- Architecture: pods (External Secrets, Fluent Bit, pg-backup) use the node role via
+  #     IMDSv2, which needs hop limit 2. IMDSv2 tokens are still required.
+  - CKV_AWS_341
+  # --- Intentional wildcards, each bounded elsewhere:
+  #     workload_boundary is a permissions *boundary* (a ceiling, never a grant); its
+  #     iam/organizations/account/sts:AssumeRole are explicitly denied. apply_iam's "*"
+  #     is iam:Get*/List* (read-only, needed by terraform refresh).
+  - CKV_AWS_108
+  - CKV_AWS_109
+  - CKV_AWS_111
+  - CKV_AWS_356
+  # --- Not a secret: ansible_ref holds a public git tag.
+  - CKV2_AWS_34
+  # --- False positives:
+  - CKV2_AWS_5    # SG is attached through the launch template's network_interfaces
+  - CKV_AWS_300   # abort_incomplete_multipart_upload IS set on the backups rule

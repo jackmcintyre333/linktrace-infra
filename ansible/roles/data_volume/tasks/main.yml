@@ -1,0 +1,94 @@
+---
+- name: Require the data volume id
+  ansible.builtin.assert:
+    that: data_volume_id | length > 0
+    fail_msg: DATA_VOLUME_ID missing from /etc/linktrace/node.env
+
+- name: Work out the NVMe device path for the volume
+  ansible.builtin.set_fact:
+    data_volume_device: "/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_{{ data_volume_id | replace('-', '') }}"
+
+- name: Wait for the volume to appear (user-data attaches it)
+  ansible.builtin.wait_for:
+    path: "{{ data_volume_device }}"
+    timeout: "{{ data_volume_wait_seconds }}"
+
+- name: Read existing filesystem type
+  ansible.builtin.command:
+    cmd: blkid -o value -s TYPE {{ data_volume_device }}
+  register: data_volume_blkid_type
+  changed_when: false
+  failed_when: data_volume_blkid_type.rc not in [0, 2]
+
+# Only ever formats a blank volume: an existing filesystem (the database) is
+# never touched.
+- name: Create filesystem on a blank volume
+  ansible.builtin.command:
+    cmd: mkfs.{{ data_volume_fstype }} {{ data_volume_device }}
+  when: data_volume_blkid_type.stdout | trim == ''
+  changed_when: true
+
+- name: Read filesystem UUID
+  ansible.builtin.command:
+    cmd: blkid -o value -s UUID {{ data_volume_device }}
+  register: data_volume_uuid
+  changed_when: false
+
+- name: Create mount point
+  ansible.builtin.file:
+    path: "{{ data_volume_mount_point }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Persist mount in fstab
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: '^\S+\s+{{ data_volume_mount_point }}\s'
+    line: "UUID={{ data_volume_uuid.stdout | trim }} {{ data_volume_mount_point }} {{ data_volume_fstype }} defaults,nofail,noatime 0 2"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Check whether the volume is mounted
+  ansible.builtin.command:
+    cmd: findmnt -n {{ data_volume_mount_point }}
+  register: data_volume_findmnt
+  changed_when: false
+  failed_when: false
+
+# ansible.posix.mount would need a collection on the node; this stays builtin.
+- name: Mount the data volume  # noqa: command-instead-of-module
+  ansible.builtin.command:
+    cmd: mount {{ data_volume_mount_point }}
+  when: data_volume_findmnt.rc != 0
+  changed_when: true
+
+- name: Create the Postgres data directory
+  ansible.builtin.file:
+    path: "{{ data_volume_postgres_dir }}"
+    state: directory
+    owner: "{{ data_volume_postgres_uid }}"
+    group: "{{ data_volume_postgres_gid }}"
+    mode: "0700"
+
+# Containers (container_t) may only write hostPath dirs labelled
+# container_file_t when SELinux is enforcing.
+- name: Read local SELinux file context rules
+  ansible.builtin.command:
+    cmd: semanage fcontext -l -C
+  register: data_volume_fcontext_local
+  changed_when: false
+
+- name: Label the Postgres directory for containers
+  ansible.builtin.command:
+    cmd: semanage fcontext -a -t container_file_t '{{ data_volume_postgres_dir }}(/.*)?'
+  when: data_volume_postgres_dir ~ '(/.*)?' not in data_volume_fcontext_local.stdout
+  changed_when: true
+
+- name: Apply SELinux labels under the Postgres directory
+  ansible.builtin.command:
+    cmd: restorecon -R -v {{ data_volume_postgres_dir }}
+  register: data_volume_restorecon
+  changed_when: data_volume_restorecon.stdout | length > 0

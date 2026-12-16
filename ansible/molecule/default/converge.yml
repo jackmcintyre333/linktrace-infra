@@ -1,0 +1,25 @@
+---
+- name: Converge
+  hosts: all
+  gather_facts: true
+  vars:
+    baseline_manage_system: false
+    ansible_pull_timer_enable: false
+  pre_tasks:
+    - name: Install what the AL2023 AMI ships but the container image lacks
+      ansible.builtin.dnf:
+        name:
+          - python3
+          - sysctl-defaults  # owns /etc/sysctl.d
+          - systemd
+          - util-linux
+        state: present
+  # Roles resolve via ANSIBLE_ROLES_PATH, set in molecule.yml.
+  tasks:
+    - name: Apply baseline
+      ansible.builtin.include_role:
+        name: baseline
+
+    - name: Apply ansible_pull_timer
+      ansible.builtin.include_role:
+        name: ansible_pull_timer

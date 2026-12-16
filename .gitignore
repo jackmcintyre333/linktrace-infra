@@ -1,0 +1,28 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+# .terraform.lock.hcl is committed on purpose: CI must use the same providers.
+
+# Bootstrap backend toggle (see README)
+bootstrap/backend.tf.off
+
+# Ansible / Python
+.venv/
+__pycache__/
+*.retry
+.ansible/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

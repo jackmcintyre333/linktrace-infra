@@ -1,0 +1,13 @@
+# {{ ansible_managed }}
+node-name: {{ k3s_node_name }}
+write-kubeconfig-mode: "0600"
+selinux: true
+secrets-encryption: true
+protect-kernel-defaults: true
+disable:
+  - traefik
+  - servicelb
+kubelet-arg:
+  # The node has a 2 GB swapfile (memory headroom on a 2 GB instance).
+  # Pods still get no swap (default NoSwap behaviour).
+  - fail-swap-on=false

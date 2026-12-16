@@ -1,0 +1,35 @@
+---
+- name: Install the ansible-pull wrapper
+  ansible.builtin.template:
+    src: linktrace-ansible-pull.sh.j2
+    dest: /usr/local/sbin/linktrace-ansible-pull
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Install the systemd service and timer
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - linktrace-ansible-pull.service
+    - linktrace-ansible-pull.timer
+
+- name: Rotate the ansible-pull log
+  ansible.builtin.template:
+    src: logrotate.j2
+    dest: /etc/logrotate.d/linktrace-ansible-pull
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Enable the ansible-pull timer
+  ansible.builtin.systemd_service:
+    name: linktrace-ansible-pull.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: ansible_pull_timer_enable | bool

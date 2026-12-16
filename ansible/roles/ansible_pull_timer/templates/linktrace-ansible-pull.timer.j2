@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Run ansible-pull every {{ ansible_pull_timer_interval }}
+
+[Timer]
+# user-data performs the first run at boot.
+OnBootSec={{ ansible_pull_timer_interval }}
+OnUnitActiveSec={{ ansible_pull_timer_interval }}
+RandomizedDelaySec={{ ansible_pull_timer_randomized_delay }}
+
+[Install]
+WantedBy=timers.target

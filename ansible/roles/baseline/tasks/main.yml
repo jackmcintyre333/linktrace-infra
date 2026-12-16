@@ -1,0 +1,82 @@
+---
+- name: Track the latest AL2023 repository release
+  ansible.builtin.copy:
+    dest: /etc/dnf/vars/releasever
+    content: "{{ baseline_dnf_releasever }}\n"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install baseline packages
+  ansible.builtin.dnf:
+    name: "{{ baseline_packages }}"
+    state: present
+
+- name: Configure dnf-automatic for security updates only
+  ansible.builtin.template:
+    src: automatic.conf.j2
+    dest: /etc/dnf/automatic.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Create journald drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Cap journald disk usage
+  ansible.builtin.template:
+    src: journald.conf.j2
+    dest: /etc/systemd/journald.conf.d/90-linktrace.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart journald
+
+- name: Write kernel hardening and k3s-required sysctls
+  ansible.builtin.template:
+    src: sysctl.conf.j2
+    dest: /etc/sysctl.d/90-linktrace.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Apply sysctls
+
+- name: Configure services, swap and SELinux
+  when: baseline_manage_system | bool
+  block:
+    - name: Enable dnf-automatic timer
+      ansible.builtin.systemd_service:
+        name: dnf-automatic.timer
+        enabled: true
+        state: started
+
+    - name: Enable auditd and chronyd
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+      loop:
+        - auditd
+        - chronyd
+
+    - name: Stop and mask sshd (shell access is SSM Session Manager only)
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        enabled: false
+        masked: true
+        state: stopped
+      loop:
+        - sshd.socket
+        - sshd.service
+      failed_when: false
+
+    - name: Import swap tasks
+      ansible.builtin.import_tasks: swap.yml
+
+    - name: Import SELinux tasks
+      ansible.builtin.import_tasks: selinux.yml

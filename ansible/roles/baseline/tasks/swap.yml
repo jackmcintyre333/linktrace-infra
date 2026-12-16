@@ -1,0 +1,63 @@
+---
+- name: Create swapfile
+  ansible.builtin.command:
+    cmd: dd if=/dev/zero of={{ baseline_swapfile_path }} bs=1M count={{ baseline_swapfile_size_mb }}
+    creates: "{{ baseline_swapfile_path }}"
+
+- name: Restrict swapfile permissions
+  ansible.builtin.file:
+    path: "{{ baseline_swapfile_path }}"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Check SELinux label rule for the swapfile
+  ansible.builtin.command:
+    cmd: semanage fcontext -l -C
+  register: baseline_fcontext_local
+  changed_when: false
+
+- name: Label swapfile as swapfile_t (required by swapon under enforcing)
+  ansible.builtin.command:
+    cmd: semanage fcontext -a -t swapfile_t {{ baseline_swapfile_path }}
+  when: baseline_swapfile_path ~ ' ' not in baseline_fcontext_local.stdout
+  changed_when: true
+
+- name: Apply swapfile SELinux label
+  ansible.builtin.command:
+    cmd: restorecon -v {{ baseline_swapfile_path }}
+  register: baseline_restorecon_swap
+  changed_when: baseline_restorecon_swap.stdout | length > 0
+
+- name: Check swapfile signature
+  ansible.builtin.command:
+    cmd: blkid -o value -s TYPE {{ baseline_swapfile_path }}
+  register: baseline_swap_type
+  changed_when: false
+  failed_when: false
+
+- name: Format swapfile
+  ansible.builtin.command:
+    cmd: mkswap {{ baseline_swapfile_path }}
+  when: baseline_swap_type.stdout != 'swap'
+  changed_when: true
+
+- name: Persist swapfile in fstab
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: '^{{ baseline_swapfile_path }}\s'
+    line: "{{ baseline_swapfile_path }} none swap defaults 0 0"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Read active swaps
+  ansible.builtin.slurp:
+    src: /proc/swaps
+  register: baseline_proc_swaps
+
+- name: Enable swapfile
+  ansible.builtin.command:
+    cmd: swapon {{ baseline_swapfile_path }}
+  when: baseline_swapfile_path not in (baseline_proc_swaps.content | b64decode)
+  changed_when: true

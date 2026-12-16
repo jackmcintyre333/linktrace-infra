@@ -1,0 +1,23 @@
+---
+- name: Install the CloudWatch agent
+  ansible.builtin.dnf:
+    name: "{{ cloudwatch_agent_package }}"
+    state: present
+
+- name: Write the agent configuration
+  ansible.builtin.template:
+    src: amazon-cloudwatch-agent.json.j2
+    dest: "{{ cloudwatch_agent_config_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Load CloudWatch agent config
+
+- name: Load the configuration before enabling the agent
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable the CloudWatch agent
+  ansible.builtin.systemd_service:
+    name: amazon-cloudwatch-agent
+    enabled: true
+    state: started

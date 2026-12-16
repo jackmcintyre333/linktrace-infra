@@ -1,0 +1,29 @@
+---
+# Container test of what a container can test: baseline (packages and config
+# files) and the ansible-pull timer files. Kernel, systemd, SELinux, swap,
+# EBS, k3s, Argo CD and the CloudWatch agent need a real EC2 node and are
+# covered by ansible-lint + syntax-check instead.
+dependency:
+  name: galaxy
+  options:
+    requirements-file: ../requirements.yml
+driver:
+  name: docker
+platforms:
+  - name: al2023
+    image: public.ecr.aws/amazonlinux/amazonlinux:2023
+    pre_build_image: true
+    command: sleep infinity
+provisioner:
+  name: ansible
+  env:
+    ANSIBLE_ROLES_PATH: ../../roles
+scenario:
+  test_sequence:
+    - dependency
+    - destroy
+    - create
+    - converge
+    - idempotence
+    - verify
+    - destroy

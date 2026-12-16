@@ -1,0 +1,12 @@
+---
+argocd_bootstrap_version: v3.5.12
+argocd_bootstrap_manifest_url: >-
+  https://raw.githubusercontent.com/argoproj/argo-cd/{{ argocd_bootstrap_version }}/manifests/core-install.yaml
+argocd_bootstrap_namespace: argocd
+argocd_bootstrap_dir: /etc/linktrace/argocd
+argocd_bootstrap_kubectl: /usr/local/bin/k3s kubectl
+argocd_bootstrap_timeout_seconds: 300
+
+argocd_bootstrap_gitops_repo: https://github.com/jackmcintyre333/linktrace-gitops.git
+argocd_bootstrap_gitops_revision: main
+argocd_bootstrap_gitops_path: clusters/prod
