@@ -37,10 +37,12 @@ resource "aws_cloudwatch_log_metric_filter" "health_check_failures" {
 
 # Best effort, VERIFY AFTER THE FIRST DEPLOY: uvicorn access lines are plain
 # text, so they stay in the "log" field ('... "GET /x HTTP/1.1" 500 ...').
+# CloudWatch regex terms reject quotes and spaces: \S stands in for the
+# closing quote, \s for the space, "." for the slash.
 resource "aws_cloudwatch_log_metric_filter" "api_5xx" {
   name           = "api-5xx"
   log_group_name = aws_cloudwatch_log_group.containers.name
-  pattern        = "{ $.log = %HTTP/1\\.[01]\" 5[0-9][0-9]% }"
+  pattern        = "{ $.log = %HTTP.1\\.[01]\\S\\s5[0-9][0-9]% }"
 
   metric_transformation {
     name          = "Api5xx"
