@@ -14,7 +14,7 @@ node needs nothing beyond `ansible-core`.
 | `baseline` | auditd and chronyd running | Kernel audit trail and accurate time (Amazon Time Sync). |
 | `baseline` | sysctls: `kptr_restrict=2`, `dmesg_restrict=1`, `ptrace_scope=1`, protected hard/symlinks, no core dumps of setuid binaries, SYN cookies, no ICMP/source-route redirects, martian logging | Standard kernel and network hardening. IP forwarding and bridge netfilter are left on because pod networking needs them. |
 | `baseline` | kubelet-required sysctls (`kernel.panic=10`, `panic_on_oops=1`, `vm.overcommit_memory=1`, `vm.panic_on_oom=0`, keyring limits) | k3s runs with `--protect-kernel-defaults`, which refuses to start if these drift. |
-| `baseline` | journald capped at 200 MB | Logs can't fill the 8 GB root disk. |
+| `baseline` | journald capped at 200 MB | Logs can't fill the 16 GB root disk. |
 | `baseline` | 2 GB swapfile labelled `swapfile_t`, swappiness 10 | Memory headroom on a 2 GB instance. Pods still get no swap (kubelet `NoSwap`). |
 | `baseline` | SELinux **enforcing** (persisted and applied live), plus `container-selinux` | Confines containers (`container_t`) even if one is compromised. AL2023 ships permissive, so this is a deliberate tightening. |
 | `data_volume` | Formats the data EBS volume **only if it has no filesystem**. Mounts it by UUID with `nofail`. `/data/postgres` is owned by uid 70, mode 0700, labelled `container_file_t`. | The database survives node replacement and is never reformatted. The label is the narrowest one that lets the Postgres container write its hostPath under enforcing. |
