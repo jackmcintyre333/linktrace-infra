@@ -31,9 +31,11 @@ variable "max_nodes" {
   default     = 1
 }
 
+# 8 GB filled up (OS, 2 GB swapfile, container images) and the kubelet
+# evicted pods under DiskPressure.
 variable "root_volume_size_gb" {
   type    = number
-  default = 8
+  default = 16
 }
 
 variable "data_volume_id" {

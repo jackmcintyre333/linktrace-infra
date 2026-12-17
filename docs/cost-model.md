@@ -9,12 +9,12 @@ therefore a paused site, never a surprise bill.
 |---|---|---|
 | t4g.small on-demand ($0.0168/hr) | $12.26 | $9.20 |
 | Public IPv4 ($0.005/hr, only while the node runs) | $3.65 | $2.74 |
-| EBS gp3: data 10 GB + root 8 GB ($0.08/GB; root exists only while running) | $1.44 | ~$1.28 |
+| EBS gp3: data 10 GB + root 16 GB ($0.08/GB; root exists only while running) | $2.08 | ~$1.76 |
 | Data-volume snapshots (incremental, 4 weekly) | ~$0.30 | ~$0.30 |
 | S3 (state, plans, 14 days of dumps) | ~$0.10 | ~$0.10 |
 | CloudWatch: 2 log groups at 7 days, ~7 custom metrics, 5 alarms, 1 dashboard | $0 (free tier) | $0 |
 | SSM Parameter Store standard, Budgets, Anomaly Detection, OIDC, DLM | $0 | $0 |
-| **AWS total** | **~$18.40** | **~$14.60** |
+| **AWS total** | **~$19.05** | **~$15.10** |
 | Domain on Cloudflare (Phase 2), billed by Cloudflare | ~$0.85 | ~$0.85 |
 
 The $100 sign-up credit pays these bills until it runs out or expires 12
