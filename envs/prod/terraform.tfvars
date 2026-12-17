@@ -6,4 +6,4 @@ schedule_enabled = true
 
 # Phase 2: set to your Cloudflare domain to create the tunnel, DNS record and
 # Web Analytics site.
-domain = ""
+domain = "linktrace.org"
