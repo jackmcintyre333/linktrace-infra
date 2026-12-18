@@ -57,10 +57,16 @@ resource "aws_ssm_parameter" "tunnel_token" {
   value       = data.cloudflare_zero_trust_tunnel_cloudflared_token.this.token
 }
 
-resource "cloudflare_web_analytics_site" "this" {
-  account_id   = var.account_id
-  zone_tag     = data.cloudflare_zone.this.zone_id
-  auto_install = true
+# The Web Analytics site still exists (auto-installed on the zone) but is no
+# longer managed here: Cloudflare refuses to read it with the CI API token,
+# even with Account Settings: Edit, which blocked every plan. destroy = false
+# drops it from state without deleting it; manage it in the dashboard.
+removed {
+  from = cloudflare_web_analytics_site.this
+
+  lifecycle {
+    destroy = false
+  }
 }
 
 # Demo: a second tunnel for app-repo CI previews at var.demo_domain. It must

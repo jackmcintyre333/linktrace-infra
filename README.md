@@ -19,7 +19,7 @@ modules/
   secrets/            SSM parameters (created empty; values set by hand)
   observability/      log groups, metric filters, alarms → email, dashboard
   budget/             $20 budgets (credits excluded + net bill), cost anomaly alerts
-  cloudflare/         Phase 2: tunnel, DNS, Web Analytics
+  cloudflare/         Phase 2: tunnels, DNS
 ansible/              node configuration, pulled by the node itself (see docs/security-controls.md)
 ```
 
@@ -92,7 +92,7 @@ In **Settings → Secrets and variables → Actions**:
 | Name | Kind | Value |
 |---|---|---|
 | `ALERT_EMAIL` | secret | Where alarms and budget alerts go. It's a secret because the repo is public. |
-| `CLOUDFLARE_API_TOKEN` | secret | Phase 2 only: token with Tunnel, DNS and Web Analytics edit |
+| `CLOUDFLARE_API_TOKEN` | secret | Phase 2 only: Account: Cloudflare Tunnel Edit; Zone: DNS Edit, Zone Read |
 | `CLOUDFLARE_ACCOUNT_ID` | variable | Phase 2 only |
 
 Also set up:
@@ -197,7 +197,7 @@ aws ssm start-session --target <instance-id> --document-name AWS-StartPortForwar
 2. Add the `CLOUDFLARE_API_TOKEN` secret and the `CLOUDFLARE_ACCOUNT_ID` variable.
 3. Set `domain = "yourdomain.com"` in `envs/prod/terraform.tfvars`. Also set
    `cloudflare_zone_name` if `domain` is a subdomain. Open a PR, then deploy.
-   This creates the tunnel, a proxied CNAME, the Web Analytics site, and SSM
+   This creates the tunnel, a proxied CNAME, and SSM
    `/linktrace/prod/cloudflare/tunnel_token`.
 4. In linktrace-gitops: enable `components/cloudflared` and set
    `APP_BASE_URL` / `CORS_ORIGINS` to `https://yourdomain.com`.
