@@ -21,3 +21,7 @@ output "ssm_parameters" {
 output "public_url" {
   value = var.domain == "" ? "none yet (Phase 1: use SSM port-forward)" : module.cloudflare[0].url
 }
+
+output "demo_url" {
+  value = var.domain == "" ? null : module.cloudflare[0].demo_url
+}

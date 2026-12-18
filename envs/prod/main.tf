@@ -93,5 +93,7 @@ module "cloudflare" {
   zone_name  = var.cloudflare_zone_name == "" ? var.domain : var.cloudflare_zone_name
   ssm_prefix = local.ssm_prefix
 
+  demo_domain = var.demo_domain
+
   depends_on = [module.secrets]
 }

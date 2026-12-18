@@ -25,3 +25,15 @@ variable "origin_service" {
 variable "ssm_prefix" {
   type = string
 }
+
+variable "demo_domain" {
+  description = "Hostname for app-repo CI previews, e.g. demo.linktrace.org. Empty = no demo tunnel."
+  type        = string
+  default     = ""
+}
+
+variable "demo_origin_service" {
+  description = "Where the demo tunnel sends traffic: the k3d ingress on the CI runner."
+  type        = string
+  default     = "http://localhost:8080"
+}
