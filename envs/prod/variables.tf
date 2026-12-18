@@ -67,6 +67,12 @@ variable "domain" {
   default     = ""
 }
 
+variable "demo_domain" {
+  description = "Hostname for app-repo CI previews (a separate tunnel). Empty = none."
+  type        = string
+  default     = ""
+}
+
 variable "cloudflare_zone_name" {
   description = "Cloudflare zone holding var.domain. Defaults to var.domain (apex)."
   type        = string

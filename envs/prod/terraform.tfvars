@@ -7,3 +7,6 @@ schedule_enabled = true
 # Phase 2: set to your Cloudflare domain to create the tunnel, DNS record and
 # Web Analytics site.
 domain = "linktrace.org"
+
+# Separate tunnel that app-repo CI previews publish to.
+demo_domain = "demo.linktrace.org"

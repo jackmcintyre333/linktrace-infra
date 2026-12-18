@@ -202,6 +202,23 @@ aws ssm start-session --target <instance-id> --document-name AWS-StartPortForwar
 4. In linktrace-gitops: enable `components/cloudflared` and set
    `APP_BASE_URL` / `CORS_ORIGINS` to `https://yourdomain.com`.
 
+### Demo address for CI previews
+
+`demo_domain` (for example `demo.yourdomain.com`) creates a **second** tunnel,
+whose only route is `demo_domain` → `http://localhost:8080`. The app repo's
+preview job runs cloudflared with that tunnel's token on the CI runner, in
+front of its throwaway k3d stack. Never give CI the prod tunnel's token: the
+runner would join the prod tunnel as a replica, and Cloudflare would send real
+visitors to it.
+
+After deploying, copy the token into the app repo once:
+
+```sh
+aws ssm get-parameter --name /linktrace/prod/cloudflare/demo_tunnel_token \
+  --with-decryption --query Parameter.Value --output text \
+  | gh secret set CLOUDFLARE_DEMO_TUNNEL_TOKEN --repo jackmcintyre333/LinkTrace
+```
+
 ## More
 
 - [docs/cost-model.md](docs/cost-model.md): what everything costs, and the guard rails.

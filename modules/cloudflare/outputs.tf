@@ -5,3 +5,7 @@ output "tunnel_id" {
 output "url" {
   value = "https://${var.domain}"
 }
+
+output "demo_url" {
+  value = var.demo_domain == "" ? null : "https://${var.demo_domain}"
+}
