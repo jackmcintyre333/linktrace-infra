@@ -42,8 +42,20 @@ echo "data volume at $dev"
 
 dnf install -y ansible-core git
 
-REF=$(aws ssm get-parameter --name "${ssm_prefix}/ansible_ref" --query Parameter.Value --output text)
+# Only a full commit SHA, written by the approved deploy job: a branch or tag
+# can be moved by anyone who can push, and this runs as root. A fresh
+# environment gets its SHA from the first deploy, so wait for it.
+for _ in $(seq 1 120); do
+  REF=$(aws ssm get-parameter --name "${ssm_prefix}/ansible_ref" --query Parameter.Value --output text)
+  [[ "$REF" =~ ^[0-9a-f]{40}$ ]] && break
+  echo "ansible_ref is '$REF', not a commit SHA; waiting for the deploy job to set one"
+  sleep 30
+done
+if [[ ! "$REF" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "ERROR: ansible_ref never became a commit SHA" >&2
+  exit 1
+fi
 echo "ansible-pull ${infra_repo} @ $REF"
-ansible-pull -U "${infra_repo}" -C "$REF" -d /opt/linktrace-infra \
+ansible-pull --full -U "${infra_repo}" -C "$REF" -d /opt/linktrace-infra \
   -i ansible/inventory/localhost.yml ansible/site.yml 2>&1 | tee -a /var/log/ansible-pull.log
 echo "== linktrace boot finished $(date -u +%FT%TZ)"

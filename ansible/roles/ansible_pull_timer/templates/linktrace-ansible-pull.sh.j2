@@ -13,7 +13,14 @@ ref=$(aws ssm get-parameter --region "$AWS_REGION" \
   --name {{ ansible_pull_timer_ref_parameter }} \
   --query Parameter.Value --output text)
 
+# Only a full commit SHA, written by the approved deploy job. A branch or
+# tag name can be moved by anyone who can push, and this runs as root.
+if [[ ! "$ref" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "ERROR: ${ref@Q} in SSM is not a commit SHA; refusing to run it." >&2
+  exit 1
+fi
+
 echo "=== $(date -u +%FT%TZ) ansible-pull ${INFRA_REPO}@${ref}"
-exec ansible-pull --clean -U "$INFRA_REPO" -C "$ref" \
+exec ansible-pull --clean --full -U "$INFRA_REPO" -C "$ref" \
   -d {{ ansible_pull_timer_checkout_dir }} \
   -i ansible/inventory/localhost.yml ansible/site.yml
