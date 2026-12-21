@@ -107,8 +107,23 @@ resource "aws_s3_bucket_ownership_controls" "backups" {
   }
 }
 
+# The node role (and so any pod that reaches IMDS) may PutObject here. With
+# versioning, overwriting a dump keeps the old copy, and the node role has no
+# s3:DeleteObjectVersion to remove it. Overwritten copies expire with the
+# dumps, so this costs at most one extra retention period of data.
+resource "aws_s3_bucket_versioning" "backups" {
+  bucket = aws_s3_bucket.backups.id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
 resource "aws_s3_bucket_lifecycle_configuration" "backups" {
   bucket = aws_s3_bucket.backups.id
+
+  # Rules on a versioned bucket need versioning to be in place first.
+  depends_on = [aws_s3_bucket_versioning.backups]
 
   rule {
     id     = "expire-postgres-dumps"
@@ -122,8 +137,23 @@ resource "aws_s3_bucket_lifecycle_configuration" "backups" {
       days = var.backup_retention_days
     }
 
+    noncurrent_version_expiration {
+      noncurrent_days = var.backup_retention_days
+    }
+
     abort_incomplete_multipart_upload {
       days_after_initiation = 1
+    }
+  }
+
+  rule {
+    id     = "remove-expired-delete-markers"
+    status = "Enabled"
+
+    filter {}
+
+    expiration {
+      expired_object_delete_marker = true
     }
   }
 }
