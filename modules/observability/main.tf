@@ -20,11 +20,14 @@ resource "aws_cloudwatch_log_group" "host" {
 # Metric filters (each is one custom metric; the free tier is 10)
 ############################################################################
 # The health-check CronJob prints {"type":"health_check","ok":true|false,...};
-# Fluent Bit's Merge_Log lifts those keys to the top of the event.
+# Fluent Bit's Merge_Log lifts those keys to the top of the event. Only lines
+# from the CronJob's own pods count: any container's JSON output is merged
+# the same way, and a user who got a line into the api log could otherwise
+# raise the alarm.
 resource "aws_cloudwatch_log_metric_filter" "health_check_failures" {
   name           = "health-check-failures"
   log_group_name = aws_cloudwatch_log_group.containers.name
-  pattern        = "{ $.type = \"health_check\" && $.ok IS FALSE }"
+  pattern        = "{ $.type = \"health_check\" && $.ok IS FALSE && $.kubernetes.namespace_name = \"linktrace\" && $.kubernetes.pod_name = \"health-check-*\" }"
 
   metric_transformation {
     name          = "HealthCheckFailures"
