@@ -1,5 +1,14 @@
 ############################################################################
-# Plan role: pull requests and main. Read-only, plus the state lock file.
+# Plan roles. Each is bound to a GitHub environment (the OIDC subject is
+# "environment:<name>"), so the repository settings decide who may run it:
+#
+#   main-plan  plans on main and saves the plan that deploy applies. Restrict
+#              its deployment branches to main.
+#   pr-plan    plans pull requests. Give it required reviewers: the plan
+#              reads Terraform state, which holds secret values.
+#
+# Pull requests used to share the main role, so code in any same-repo branch
+# could overwrite the saved main plan that the approved deploy then applied.
 ############################################################################
 data "aws_iam_policy_document" "plan_trust" {
   statement {
@@ -20,17 +29,14 @@ data "aws_iam_policy_document" "plan_trust" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values = [
-        "${local.github_repo_sub}:pull_request",
-        "${local.github_repo_sub}:ref:refs/heads/main",
-      ]
+      values   = ["${local.github_repo_sub}:environment:main-plan"]
     }
   }
 }
 
 resource "aws_iam_role" "plan" {
   name                 = "linktrace-ci-plan"
-  description          = "GitHub Actions terraform plan for linktrace-infra (read-only)."
+  description          = "GitHub Actions terraform plan for linktrace-infra on main (read-only, saves the plan)."
   assume_role_policy   = data.aws_iam_policy_document.plan_trust.json
   max_session_duration = 3600
 }
@@ -76,6 +82,89 @@ resource "aws_iam_role_policy" "plan_extra" {
   name   = "linktrace-ci-plan-extra"
   role   = aws_iam_role.plan.id
   policy = data.aws_iam_policy_document.plan_extra.json
+}
+
+############################################################################
+# Pull-request plan role: what a plan needs to refresh, and nothing that
+# lets PR code change what deploy applies or read data a plan never needs.
+############################################################################
+data "aws_iam_policy_document" "plan_pr_trust" {
+  statement {
+    effect  = "Allow"
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["${local.github_repo_sub}:environment:pr-plan"]
+    }
+  }
+}
+
+resource "aws_iam_role" "plan_pr" {
+  name                 = "linktrace-ci-plan-pr"
+  description          = "GitHub Actions terraform plan for linktrace-infra pull requests (read-only, no saved plans, no backups)."
+  assume_role_policy   = data.aws_iam_policy_document.plan_pr_trust.json
+  max_session_duration = 3600
+}
+
+resource "aws_iam_role_policy_attachment" "plan_pr_readonly" {
+  role       = aws_iam_role.plan_pr.name
+  policy_arn = "arn:${local.partition}:iam::aws:policy/ReadOnlyAccess"
+}
+
+data "aws_iam_policy_document" "plan_pr_extra" {
+  statement {
+    sid       = "StateLockFile"
+    effect    = "Allow"
+    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+    resources = ["${aws_s3_bucket.tfstate.arn}/*.tflock"]
+  }
+
+  statement {
+    sid       = "DecryptSsmParameters"
+    effect    = "Allow"
+    actions   = ["kms:Decrypt"]
+    resources = ["*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["ssm.${var.region}.amazonaws.com"]
+    }
+  }
+
+  # ReadOnlyAccess allows these; a plan needs neither.
+  statement {
+    sid       = "NoSavedPlans"
+    effect    = "Deny"
+    actions   = ["s3:PutObject", "s3:DeleteObject", "s3:GetObject"]
+    resources = ["${aws_s3_bucket.tfstate.arn}/plans/*"]
+  }
+
+  statement {
+    sid       = "NoBackupData"
+    effect    = "Deny"
+    actions   = ["s3:GetObject", "s3:GetObjectVersion"]
+    resources = ["arn:${local.partition}:s3:::linktrace-backups-${var.account_id}/*"]
+  }
+}
+
+resource "aws_iam_role_policy" "plan_pr_extra" {
+  name   = "linktrace-ci-plan-pr-extra"
+  role   = aws_iam_role.plan_pr.id
+  policy = data.aws_iam_policy_document.plan_pr_extra.json
 }
 
 ############################################################################

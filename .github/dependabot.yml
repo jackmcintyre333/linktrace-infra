@@ -1,0 +1,12 @@
+---
+# Actions are pinned to commit SHAs (a moved tag must not run in the deploy
+# job with the prod role). Dependabot keeps the SHAs and their version
+# comments current.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
