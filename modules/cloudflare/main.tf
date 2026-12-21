@@ -129,3 +129,77 @@ resource "aws_ssm_parameter" "demo_tunnel_token" {
   type        = "SecureString"
   value       = data.cloudflare_zero_trust_tunnel_cloudflared_token.demo[0].token
 }
+
+# The demo hostname is same-site with prod (a subdomain of the same zone)
+# and serves code from pull requests that nobody has reviewed yet. Public,
+# that page could set cookies for the prod site or send same-site requests
+# to it. Cloudflare Access puts a login in front of it: only the listed
+# emails can load anything from demo_domain.
+resource "cloudflare_zero_trust_access_policy" "demo_owner" {
+  count            = var.demo_domain == "" ? 0 : 1
+  account_id       = var.account_id
+  name             = "${var.name}-demo-owner"
+  decision         = "allow"
+  session_duration = "24h"
+  include          = [for email in var.demo_access_emails : { email = { email = email } }]
+
+  lifecycle {
+    precondition {
+      condition     = length(var.demo_access_emails) > 0
+      error_message = "demo_domain is set, so demo_access_emails must list at least one email for its Access policy."
+    }
+  }
+}
+
+# CI reaches the demo through Access with a service token: the preview job's
+# health check sends it, so it sees the app and not the login page.
+resource "cloudflare_zero_trust_access_service_token" "demo_ci" {
+  count      = var.demo_domain == "" ? 0 : 1
+  account_id = var.account_id
+  name       = "${var.name}-demo-ci"
+}
+
+resource "cloudflare_zero_trust_access_policy" "demo_ci" {
+  count      = var.demo_domain == "" ? 0 : 1
+  account_id = var.account_id
+  name       = "${var.name}-demo-ci"
+  decision   = "non_identity"
+  include    = [{ service_token = { token_id = cloudflare_zero_trust_access_service_token.demo_ci[0].id } }]
+}
+
+resource "aws_ssm_parameter" "demo_access_client_id" {
+  count       = var.demo_domain == "" ? 0 : 1
+  name        = "${var.ssm_prefix}/cloudflare/demo_access_client_id"
+  description = "Access service token id for the demo. Copied once into the app repo's CF_DEMO_ACCESS_CLIENT_ID secret."
+  type        = "SecureString"
+  value       = cloudflare_zero_trust_access_service_token.demo_ci[0].client_id
+}
+
+resource "aws_ssm_parameter" "demo_access_client_secret" {
+  count       = var.demo_domain == "" ? 0 : 1
+  name        = "${var.ssm_prefix}/cloudflare/demo_access_client_secret"
+  description = "Access service token secret for the demo. Copied once into the app repo's CF_DEMO_ACCESS_CLIENT_SECRET secret."
+  type        = "SecureString"
+  value       = cloudflare_zero_trust_access_service_token.demo_ci[0].client_secret
+}
+
+resource "cloudflare_zero_trust_access_application" "demo" {
+  count                = var.demo_domain == "" ? 0 : 1
+  account_id           = var.account_id
+  name                 = "${var.name}-demo"
+  domain               = var.demo_domain
+  type                 = "self_hosted"
+  session_duration     = "24h"
+  app_launcher_visible = false
+
+  policies = [
+    {
+      id         = cloudflare_zero_trust_access_policy.demo_owner[0].id
+      precedence = 1
+    },
+    {
+      id         = cloudflare_zero_trust_access_policy.demo_ci[0].id
+      precedence = 2
+    },
+  ]
+}

@@ -94,6 +94,8 @@ module "cloudflare" {
   ssm_prefix = local.ssm_prefix
 
   demo_domain = var.demo_domain
+  # Only the owner gets past the Access login on the demo hostname.
+  demo_access_emails = [var.alert_email]
 
   depends_on = [module.secrets]
 }

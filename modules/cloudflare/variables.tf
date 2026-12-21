@@ -37,3 +37,10 @@ variable "demo_origin_service" {
   type        = string
   default     = "http://localhost:8080"
 }
+
+variable "demo_access_emails" {
+  description = "Emails allowed through the Cloudflare Access login in front of demo_domain. Required when demo_domain is set."
+  type        = list(string)
+  default     = []
+  sensitive   = true
+}
