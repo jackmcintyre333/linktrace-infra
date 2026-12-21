@@ -38,11 +38,21 @@
 - name: Trust the Rancher RPM signing key
   ansible.builtin.rpm_key:
     key: "{{ k3s_rpm_key_url }}"
+    fingerprint: "{{ k3s_rpm_key_fingerprints }}"
     state: present
+
+- name: Download the pinned k3s SELinux policy RPM
+  ansible.builtin.get_url:
+    url: "{{ k3s_selinux_rpm_url }}"
+    checksum: "sha256:{{ k3s_selinux_rpm_sha256 }}"
+    dest: /var/cache/k3s-selinux.rpm
+    owner: root
+    group: root
+    mode: "0644"
 
 - name: Install the k3s SELinux policy
   ansible.builtin.dnf:
-    name: "{{ k3s_selinux_rpm_url }}"
+    name: /var/cache/k3s-selinux.rpm
     state: present
 
 - name: Install SELinux query tools
@@ -94,7 +104,7 @@
 - name: Download the pinned k3s binary
   ansible.builtin.get_url:
     url: "{{ k3s_release_url }}/{{ k3s_asset.binary }}"
-    checksum: "sha256:{{ k3s_release_url }}/{{ k3s_asset.checksums }}"
+    checksum: "sha256:{{ k3s_asset.sha256 }}"
     dest: /usr/local/bin/k3s
     owner: root
     group: root
