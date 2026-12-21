@@ -166,7 +166,7 @@ resource "aws_launch_template" "node" {
   metadata_options {
     http_endpoint               = "enabled"
     http_tokens                 = "required" # IMDSv2 only
-    http_put_response_hop_limit = 2          # pods (ESO, Fluent Bit, backups) use the node role
+    http_put_response_hop_limit = 2          # pods (ESO, Fluent Bit, backups) use the node role; app pods are blocked by the gitops no-instance-metadata NetworkPolicy
     instance_metadata_tags      = "disabled"
   }
 
