@@ -75,7 +75,13 @@ data "aws_iam_policy_document" "loadtest_trust" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["${local.app_repo_sub}:environment:loadtest"]
+      # LinkTrace's tokens still carry the classic subject (no numeric IDs),
+      # unlike linktrace-infra's. Accept both, still only from the loadtest
+      # environment; drop the classic one once the repo sends the ID form.
+      values = [
+        "${local.app_repo_sub}:environment:loadtest",
+        "repo:${var.github_owner}/${var.app_repo}:environment:loadtest",
+      ]
     }
   }
 }
