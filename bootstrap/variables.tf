@@ -45,3 +45,15 @@ variable "max_volume_size_gb" {
   type        = number
   default     = 30
 }
+
+variable "app_repo" {
+  description = "App repository whose load-test workflow may assume linktrace-ci-loadtest."
+  type        = string
+  default     = "LinkTrace"
+}
+
+variable "app_repo_id" {
+  description = "Numeric ID of app_repo; GitHub puts it in the OIDC subject."
+  type        = string
+  default     = "1256074887"
+}

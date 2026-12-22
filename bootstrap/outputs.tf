@@ -17,3 +17,7 @@ output "workload_boundary_arn" {
 output "uptime_role_arn" {
   value = aws_iam_role.uptime.arn
 }
+
+output "loadtest_role_arn" {
+  value = aws_iam_role.loadtest.arn
+}
