@@ -34,9 +34,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    environment:
-      name: uptime
-      deployment: false
+    environment: uptime
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -111,9 +109,9 @@ jobs:
           EVENT: ${{ steps.issue.outputs.event }}
           FAILED: ${{ steps.check.outputs.failed }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          ACCOUNT: ${{ vars.UPTIME_ROLE_ARN }}
+          ROLE_ARN: ${{ vars.UPTIME_ROLE_ARN }}
         run: |
-          account=$(cut -d: -f5 <<< "$ACCOUNT")
+          account=$(cut -d: -f5 <<< "$ROLE_ARN")
           if [ "$EVENT" = down ]; then
             subject="DOWN: linktrace.org"
             message=$(printf '%s\n\n%s\n%s\n' "linktrace.org is down: ${FAILED}" "Details: ${RUN_URL}" \
