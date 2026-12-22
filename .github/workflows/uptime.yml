@@ -86,7 +86,7 @@ jobs:
                 "Detected ${now}: ${FAILED}" \
                 "Run: ${RUN_URL}" \
                 "Where to look first:" \
-                "- Cloudflare 530/1033: no cloudflared is connected. Is the node up and did it finish booting? (EC2 console output, /var/log/linktrace-boot.log)" \
+                "- Cloudflare 530/1033: no cloudflared is connected. Did the node boot? (EC2 console output, /var/log/linktrace-boot.log)" \
                 "- 502/504: the tunnel is up but the frontend or api is not (kubectl -n linktrace get pods).")"
               echo "event=down" >> "$GITHUB_OUTPUT"
             else
@@ -116,7 +116,8 @@ jobs:
           account=$(cut -d: -f5 <<< "$ACCOUNT")
           if [ "$EVENT" = down ]; then
             subject="DOWN: linktrace.org"
-            message=$(printf '%s\n\n%s\n%s\n' "linktrace.org is down: ${FAILED}" "Details: ${RUN_URL}" "Issue: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/issues")
+            message=$(printf '%s\n\n%s\n%s\n' "linktrace.org is down: ${FAILED}" "Details: ${RUN_URL}" \
+              "Issue: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/issues")
           else
             subject="RECOVERED: linktrace.org"
             message="linktrace.org is back up. ${RUN_URL}"
