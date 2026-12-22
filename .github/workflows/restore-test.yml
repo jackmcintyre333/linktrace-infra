@@ -27,7 +27,7 @@ jobs:
       id-token: write
     steps:
       - name: AWS credentials (apply role, prod environment only)
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: arn:aws:iam::831665361266:role/linktrace-ci-apply
           aws-region: us-east-2
