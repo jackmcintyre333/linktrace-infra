@@ -1,15 +1,30 @@
 ---
 # Stable channel as of 2026-12-14. Bump deliberately: the node picks it up on
 # its next ansible-pull run and restarts k3s.
+#
+# Every download below is checked against a digest kept in this repo, not
+# one fetched from the same place as the file: a swapped release asset (and
+# its checksum file) must not reach a root process on the node. When you
+# bump a version, update its digest from the release in the same commit.
 k3s_version: v1.37.3+k3s1
 k3s_selinux_rpm_url: https://github.com/k3s-io/k3s-selinux/releases/download/v1.6.stable.1/k3s-selinux-1.6-1.el9.noarch.rpm
+k3s_selinux_rpm_sha256: 23d0095a766b89317d2bdbe8773825987db7221e48743417930a994ca1096793
 k3s_rpm_key_url: https://rpm.rancher.io/public.key
+# The keys in public.key, as of 2026-12-21 (gpg --show-keys public.key).
+k3s_rpm_key_fingerprints:
+  - C8CF F216 4551 26E9 B9C9 18BE 925E A29A E257 814A
+  - BA7A B9AE 4413 7993 6597 613B AA7E 9EC8 FE21 FDCF
 k3s_node_name: linktrace-node
 k3s_ready_timeout_seconds: 300
 
+# sha256 values from sha256sum-<arch>.txt of the k3s_version release.
 k3s_arch_assets:
-  aarch64: {binary: k3s-arm64, checksums: sha256sum-arm64.txt}
-  x86_64: {binary: k3s, checksums: sha256sum-amd64.txt}
+  aarch64:
+    binary: k3s-arm64
+    sha256: 7bbdc4f00188922273a26ab6309a9faa5ae197bd9665a2c30f9449a51693af84
+  x86_64:
+    binary: k3s
+    sha256: 08ff1663d3e1aa392785c3d8928a33b296ccb6753037e00b490ce35a9810ec3c
 k3s_asset: "{{ k3s_arch_assets[ansible_facts['architecture']] }}"
 k3s_release_url: "https://github.com/k3s-io/k3s/releases/download/{{ k3s_version | urlencode }}"
 

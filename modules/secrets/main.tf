@@ -54,9 +54,12 @@ resource "aws_ssm_parameter" "secure" {
 
 resource "aws_ssm_parameter" "ansible_ref" {
   name        = "${var.prefix}/ansible_ref"
-  description = "Git ref of linktrace-infra that nodes run ansible-pull against. Set by the deploy job to the latest release tag."
+  description = "Commit SHA of linktrace-infra that nodes run ansible-pull against. Set by the approved deploy job; nodes refuse anything but a full SHA."
   type        = "String"
-  value       = "main"
+  # Not a runnable ref on purpose: a mutable branch here would let any merge
+  # to main run as root on prod without the prod approval. Nodes wait until
+  # the first deploy writes a commit SHA.
+  value = "unset"
 
   lifecycle {
     ignore_changes = [value]

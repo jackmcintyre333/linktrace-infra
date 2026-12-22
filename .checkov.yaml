@@ -19,7 +19,6 @@ skip-check:
   - CKV2_AWS_62   # S3 event notifications
   - CKV2_AWS_11   # VPC flow logs (paid ingestion; SG has no ingress at all)
   - CKV_AWS_338   # 1-year log retention: 7 days keeps CloudWatch inside the free tier
-  - CKV_AWS_21    # backup bucket versioning: dumps are write-once, expire after 14 days
   # --- Architecture: no NAT gateway (~$33/month) means the node needs a public IPv4.
   #     It has zero inbound rules; access is SSM Session Manager + outbound Cloudflare Tunnel.
   - CKV_AWS_88    # public IP on launch template
@@ -34,7 +33,7 @@ skip-check:
   - CKV_AWS_109
   - CKV_AWS_111
   - CKV_AWS_356
-  # --- Not a secret: ansible_ref holds a public git tag.
+  # --- Not a secret: ansible_ref holds a public commit SHA.
   - CKV2_AWS_34
   # --- False positives:
   - CKV2_AWS_5    # SG is attached through the launch template's network_interfaces

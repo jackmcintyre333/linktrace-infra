@@ -28,6 +28,7 @@ env:
   CHECKOV_VERSION: 3.2.469
   AWS_REGION: us-east-2
   PLAN_ROLE: arn:aws:iam::831665361266:role/linktrace-ci-plan
+  PLAN_PR_ROLE: arn:aws:iam::831665361266:role/linktrace-ci-plan-pr
   APPLY_ROLE: arn:aws:iam::831665361266:role/linktrace-ci-apply
   STATE_BUCKET: linktrace-tfstate-831665361266
   TF_IN_AUTOMATION: "1"
@@ -43,11 +44,11 @@ jobs:
       ansible: ${{ steps.filter.outputs.ansible }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Detect Ansible changes
         id: filter
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
         with:
           filters: |
             ansible:
@@ -59,7 +60,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
 
@@ -96,10 +97,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Set up Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
@@ -116,7 +117,7 @@ jobs:
           done
 
       - name: Set up TFLint
-        uses: terraform-linters/setup-tflint@v4
+        uses: terraform-linters/setup-tflint@90f302c255ef959cbfb4bd10581afecdb7ece3e6 # v4.1.1
         with:
           tflint_version: ${{ env.TFLINT_VERSION }}
 
@@ -137,6 +138,10 @@ jobs:
     # Fork PRs get no OIDC token, so they stop after the static checks.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    # Each environment maps to its own AWS role (bootstrap/roles.tf):
+    # pr-plan (required reviewers: the plan reads state, which holds
+    # secrets) and main-plan (deployment branches: main only).
+    environment: ${{ github.event_name == 'pull_request' && 'pr-plan' || 'main-plan' }}
     permissions:
       contents: read
       id-token: write
@@ -149,9 +154,10 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN || 'phase1-unused-cloudflare-token-placehold' }}
     outputs:
       plan_key: ${{ steps.save.outputs.key }}
+      plan_sha256: ${{ steps.save.outputs.sha256 }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Check required secrets
         run: |
@@ -161,15 +167,15 @@ jobs:
           fi
 
       - name: Set up Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
 
       - name: AWS credentials (read-only plan role)
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         with:
-          role-to-assume: ${{ env.PLAN_ROLE }}
+          role-to-assume: ${{ github.event_name == 'pull_request' && env.PLAN_PR_ROLE || env.PLAN_ROLE }}
           aws-region: ${{ env.AWS_REGION }}
           role-session-name: plan-${{ github.run_id }}
 
@@ -222,10 +228,13 @@ jobs:
         id: save
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         working-directory: envs/prod
+        # The digest goes to deploy through the job output, not S3, so a
+        # file swapped in the bucket after this step is refused.
         run: |
           key="plans/${GITHUB_SHA}-${GITHUB_RUN_ID}.tfplan"
           aws s3 cp tfplan "s3://${STATE_BUCKET}/${key}"
           echo "key=${key}" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum tfplan | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
   ansible-lint:
     needs: [lint, changes]
@@ -233,10 +242,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
 
@@ -250,10 +259,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
 
@@ -285,32 +294,37 @@ jobs:
       TF_VAR_cloudflare_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN || 'phase1-unused-cloudflare-token-placehold' }}
       PLAN_KEY: ${{ needs.plan.outputs.plan_key }}
+      PLAN_SHA256: ${{ needs.plan.outputs.plan_sha256 }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0 # tags, for the version calculation
 
       - name: Set up Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
 
       - name: AWS credentials (apply role, prod environment only)
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         with:
           role-to-assume: ${{ env.APPLY_ROLE }}
           aws-region: ${{ env.AWS_REGION }}
           role-session-name: deploy-${{ github.run_id }}
 
-      # Exactly the plan that was reviewed. If anything changed in between,
-      # terraform refuses the stale plan and nothing is applied.
+      # Exactly the plan that was reviewed: the file must match the digest
+      # the plan job computed, and terraform refuses it if state changed.
       - name: terraform apply (saved plan)
         working-directory: envs/prod
         run: |
           terraform init
           aws s3 cp "s3://${STATE_BUCKET}/${PLAN_KEY}" tfplan
+          if [[ -z "$PLAN_SHA256" ]] || ! echo "${PLAN_SHA256}  tfplan" | sha256sum --check --strict; then
+            echo "::error::Saved plan does not match the digest from the plan job; refusing to apply."
+            exit 1
+          fi
           terraform apply -lock-timeout=5m tfplan
 
       - name: Calculate next version
@@ -329,9 +343,20 @@ jobs:
             exit 0
           fi
           gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --generate-notes
-          aws ssm put-parameter --name /linktrace/prod/ansible_ref --value "$tag" --overwrite
-          echo "### Released ${tag}; nodes converge to it within 30 minutes (ansible-pull timer)" >> "$GITHUB_STEP_SUMMARY"
+          # The commit SHA, not the tag: a tag can be moved later, and nodes
+          # run this ref as root. They refuse anything but a full SHA.
+          aws ssm put-parameter --name /linktrace/prod/ansible_ref --value "$GITHUB_SHA" --overwrite
+          echo "### Released ${tag} (${GITHUB_SHA}); nodes converge to it within 30 minutes (ansible-pull timer)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: No release
         if: steps.version.outputs.release != 'true'
-        run: echo "### Applied; no feat/fix commits since the last tag, ansible_ref unchanged" >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          # A fresh environment (or one still on a tag name) has no SHA yet,
+          # and nodes wait for one: give them this approved commit.
+          current=$(aws ssm get-parameter --name /linktrace/prod/ansible_ref --query Parameter.Value --output text)
+          if [[ ! "$current" =~ ^[0-9a-f]{40}$ ]]; then
+            aws ssm put-parameter --name /linktrace/prod/ansible_ref --value "$GITHUB_SHA" --overwrite
+            echo "### Applied; ansible_ref was '${current}', set to ${GITHUB_SHA}" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### Applied; no feat/fix commits since the last tag, ansible_ref unchanged" >> "$GITHUB_STEP_SUMMARY"
+          fi

@@ -2,6 +2,9 @@
 argocd_bootstrap_version: v3.5.12
 argocd_bootstrap_manifest_url: >-
   https://raw.githubusercontent.com/argoproj/argo-cd/{{ argocd_bootstrap_version }}/manifests/core-install.yaml
+# sha256 of that manifest, so a moved tag or a changed file is refused
+# instead of applied cluster-wide. Update it with the version.
+argocd_bootstrap_manifest_sha256: 2c623d83cf447b62968c9e1b325a3d8bbea37f3c9e507a28085d84d43657de52
 argocd_bootstrap_namespace: argocd
 argocd_bootstrap_dir: /etc/linktrace/argocd
 argocd_bootstrap_kubectl: /usr/local/bin/k3s kubectl

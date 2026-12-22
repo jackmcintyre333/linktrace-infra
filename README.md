@@ -219,6 +219,20 @@ aws ssm get-parameter --name /linktrace/prod/cloudflare/demo_tunnel_token \
   | gh secret set CLOUDFLARE_DEMO_TUNNEL_TOKEN --repo jackmcintyre333/LinkTrace
 ```
 
+`demo_domain` is a subdomain of the prod site and serves pull-request code, so
+it sits behind a Cloudflare Access login: only `ALERT_EMAIL` gets in. The CI
+API token needs **Access: Apps and Policies: Edit** and **Access: Service
+Tokens: Edit** for this. The preview job's health check passes Access with a
+service token; copy it into the app repo once as well:
+
+```sh
+for name in client_id client_secret; do
+  aws ssm get-parameter --name "/linktrace/prod/cloudflare/demo_access_${name}" \
+    --with-decryption --query Parameter.Value --output text \
+    | gh secret set "CF_DEMO_ACCESS_$(echo "$name" | tr a-z A-Z)" --repo jackmcintyre333/LinkTrace
+done
+```
+
 ## More
 
 - [docs/cost-model.md](docs/cost-model.md): what everything costs, and the guard rails.

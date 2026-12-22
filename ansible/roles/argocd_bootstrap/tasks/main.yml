@@ -29,6 +29,7 @@
 - name: Download the pinned Argo CD core manifest
   ansible.builtin.get_url:
     url: "{{ argocd_bootstrap_manifest_url }}"
+    checksum: "sha256:{{ argocd_bootstrap_manifest_sha256 }}"
     dest: "{{ argocd_bootstrap_dir }}/core-install-{{ argocd_bootstrap_version }}.yaml"
     owner: root
     group: root
