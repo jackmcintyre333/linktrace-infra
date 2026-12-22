@@ -13,3 +13,7 @@ output "apply_role_arn" {
 output "workload_boundary_arn" {
   value = aws_iam_policy.workload_boundary.arn
 }
+
+output "uptime_role_arn" {
+  value = aws_iam_role.uptime.arn
+}

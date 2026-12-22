@@ -1,0 +1,134 @@
+# Checks linktrace.org from outside AWS every 10 minutes, the way a visitor
+# reaches it (Cloudflare -> tunnel -> frontend -> api). Every in-cluster check
+# goes quiet when the cluster itself is down (2026-12-22: a node failed to
+# boot and nothing alerted for a day), so this one must not live in it.
+#
+# Down  -> opens an issue "linktrace.org is down" and emails alert_email
+#          through the alerts SNS topic (once per outage).
+# Back  -> closes the issue and emails the recovery.
+# The email needs the "uptime" environment with variable UPTIME_ROLE_ARN
+# (bootstrap output uptime_role_arn); without it only the issue is opened.
+# Skips 00:55-07:30 America/New_York: the node is scaled to zero 01:00-07:00
+# and needs a few minutes to boot.
+name: uptime
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      ignore_quiet_hours:
+        description: Check even during the overnight scale-to-zero window
+        type: boolean
+        default: false
+
+permissions:
+  issues: write
+  id-token: write
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: uptime
+      deployment: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: linktrace.org is down
+    steps:
+      - name: Skip the overnight window
+        id: window
+        env:
+          IGNORE: ${{ inputs.ignore_quiet_hours }}
+        run: |
+          hm=$(TZ=America/New_York date +%H%M)
+          if [ "$IGNORE" != "true" ] && [ "$((10#$hm))" -ge 55 ] && [ "$((10#$hm))" -lt 730 ]; then
+            echo "Quiet hours (${hm} New York); not checking."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check the site
+        id: check
+        if: steps.window.outputs.skip != 'true'
+        run: |
+          # Three tries 30 s apart, so one dropped request is not an outage.
+          for try in 1 2 3; do
+            failed=""
+            for url in https://linktrace.org/ https://linktrace.org/api/health; do
+              code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 -A "linktrace-uptime" "$url" || true)
+              echo "try ${try}: ${url} -> ${code}"
+              [ "$code" = 200 ] || failed="${failed}${url} returned ${code:-no response}; "
+            done
+            [ -z "$failed" ] && break
+            [ "$try" -lt 3 ] && sleep 30
+          done
+          echo "failed=${failed}" >> "$GITHUB_OUTPUT"
+
+      - name: Open or close the outage issue
+        id: issue
+        if: steps.window.outputs.skip != 'true'
+        env:
+          FAILED: ${{ steps.check.outputs.failed }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          open=$(gh issue list --state open --search "in:title \"${TITLE}\"" --json number,title \
+                  --jq "map(select(.title == env.TITLE)) | .[0].number // empty")
+          now=$(date -u '+%Y-%m-%d %H:%M UTC')
+          if [ -n "$FAILED" ]; then
+            if [ -z "$open" ]; then
+              gh issue create --title "$TITLE" --body "$(printf '%s\n\n%s\n\n%s\n%s\n%s\n' \
+                "Detected ${now}: ${FAILED}" \
+                "Run: ${RUN_URL}" \
+                "Where to look first:" \
+                "- Cloudflare 530/1033: no cloudflared is connected. Did the node boot? (EC2 console output, /var/log/linktrace-boot.log)" \
+                "- 502/504: the tunnel is up but the frontend or api is not (kubectl -n linktrace get pods).")"
+              echo "event=down" >> "$GITHUB_OUTPUT"
+            else
+              echo "Issue #${open} already open."
+            fi
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --comment "Recovered ${now}. ${RUN_URL}"
+            echo "event=up" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Only on a change (down or recovered), so one outage is two emails.
+      - name: AWS credentials for the alert email
+        if: steps.issue.outputs.event != '' && vars.UPTIME_ROLE_ARN != ''
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ vars.UPTIME_ROLE_ARN }}
+          aws-region: us-east-2
+
+      - name: Email the change
+        if: steps.issue.outputs.event != '' && vars.UPTIME_ROLE_ARN != ''
+        env:
+          EVENT: ${{ steps.issue.outputs.event }}
+          FAILED: ${{ steps.check.outputs.failed }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ACCOUNT: ${{ vars.UPTIME_ROLE_ARN }}
+        run: |
+          account=$(cut -d: -f5 <<< "$ACCOUNT")
+          if [ "$EVENT" = down ]; then
+            subject="DOWN: linktrace.org"
+            message=$(printf '%s\n\n%s\n%s\n' "linktrace.org is down: ${FAILED}" "Details: ${RUN_URL}" \
+              "Issue: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/issues")
+          else
+            subject="RECOVERED: linktrace.org"
+            message="linktrace.org is back up. ${RUN_URL}"
+          fi
+          aws sns publish --topic-arn "arn:aws:sns:us-east-2:${account}:linktrace-alerts" \
+            --subject "$subject" --message "$message" --query MessageId --output text
+
+      - name: Fail the run while the site is down
+        if: steps.check.outputs.failed != ''
+        env:
+          FAILED: ${{ steps.check.outputs.failed }}
+        run: |
+          echo "::error::${FAILED}"
+          exit 1
