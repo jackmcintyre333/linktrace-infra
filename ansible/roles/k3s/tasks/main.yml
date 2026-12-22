@@ -38,7 +38,7 @@
 - name: Trust the Rancher RPM signing key
   ansible.builtin.rpm_key:
     key: "{{ k3s_rpm_key_url }}"
-    fingerprint: "{{ k3s_rpm_key_fingerprints }}"
+    fingerprint: "{{ k3s_rpm_key_fingerprint }}"
     state: present
 
 - name: Download the pinned k3s SELinux policy RPM

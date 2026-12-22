@@ -10,10 +10,11 @@ k3s_version: v1.37.3+k3s1
 k3s_selinux_rpm_url: https://github.com/k3s-io/k3s-selinux/releases/download/v1.6.stable.1/k3s-selinux-1.6-1.el9.noarch.rpm
 k3s_selinux_rpm_sha256: 23d0095a766b89317d2bdbe8773825987db7221e48743417930a994ca1096793
 k3s_rpm_key_url: https://rpm.rancher.io/public.key
-# The keys in public.key, as of 2026-12-21 (gpg --show-keys public.key).
-k3s_rpm_key_fingerprints:
-  - C8CF F216 4551 26E9 B9C9 18BE 925E A29A E257 814A
-  - BA7A B9AE 4413 7993 6597 613B AA7E 9EC8 FE21 FDCF
+# The first key in public.key, as of 2026-12-21 (gpg --show-keys public.key;
+# the file also holds BA7A B9AE 4413 7993 6597 613B AA7E 9EC8 FE21 FDCF).
+# One string, not a list: ansible-core 2.15 (Amazon Linux 2023's package)
+# compares a list as text against the first key and fails every boot.
+k3s_rpm_key_fingerprint: C8CF F216 4551 26E9 B9C9 18BE 925E A29A E257 814A
 k3s_node_name: linktrace-node
 k3s_ready_timeout_seconds: 300
 
