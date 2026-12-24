@@ -13,6 +13,8 @@ locals {
   secure = toset([
     "app/RESEND_API_KEY",
     "app/LINKEDIN_ENRICHMENT_API_KEY",
+    "app/STRIPE_SECRET_KEY",
+    "app/STRIPE_WEBHOOK_SECRET",
   ])
 }
 
