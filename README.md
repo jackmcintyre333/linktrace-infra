@@ -129,6 +129,14 @@ read -s -p "Resend API key: " V; echo
 aws ssm put-parameter --overwrite --type SecureString --name $p/app/RESEND_API_KEY --value "$V"; unset V
 # Leave RESEND_API_KEY as CHANGE_ME and reminder emails are logged, not sent.
 # LINKEDIN_ENRICHMENT_API_KEY: leave CHANGE_ME unless you use the enrichment API.
+
+# Subscriptions: the live secret key and the webhook endpoint's signing secret
+# (Stripe Dashboard → Developers). Billing stays off until both are set AND the
+# two price ids are in the gitops api-config (see the app README "Billing").
+read -s -p "Stripe secret key (sk_live_...): " V; echo
+aws ssm put-parameter --overwrite --type SecureString --name $p/app/STRIPE_SECRET_KEY --value "$V"; unset V
+read -s -p "Stripe webhook signing secret (whsec_...): " V; echo
+aws ssm put-parameter --overwrite --type SecureString --name $p/app/STRIPE_WEBHOOK_SECRET --value "$V"; unset V
 ```
 
 External Secrets maps `CHANGE_ME` to an empty value and re-reads the
