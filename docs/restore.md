@@ -17,7 +17,7 @@ The workflow:
    `users` table;
 4. the workflow fails if the job does.
 
-The node must be up (07:00–01:00 ET).
+The node must be up.
 
 ## Restore the database from a dump
 

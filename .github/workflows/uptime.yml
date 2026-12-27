@@ -8,19 +8,12 @@
 # Back  -> closes the issue and emails the recovery.
 # The email needs the "uptime" environment with variable UPTIME_ROLE_ARN
 # (bootstrap output uptime_role_arn); without it only the issue is opened.
-# Skips 00:55-07:30 America/New_York: the node is scaled to zero 01:00-07:00
-# and needs a few minutes to boot.
 name: uptime
 
 on:
   schedule:
     - cron: "*/10 * * * *"
   workflow_dispatch:
-    inputs:
-      ignore_quiet_hours:
-        description: Check even during the overnight scale-to-zero window
-        type: boolean
-        default: false
 
 permissions:
   issues: write
@@ -40,20 +33,8 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TITLE: linktrace.org is down
     steps:
-      - name: Skip the overnight window
-        id: window
-        env:
-          IGNORE: ${{ inputs.ignore_quiet_hours }}
-        run: |
-          hm=$(TZ=America/New_York date +%H%M)
-          if [ "$IGNORE" != "true" ] && [ "$((10#$hm))" -ge 55 ] && [ "$((10#$hm))" -lt 730 ]; then
-            echo "Quiet hours (${hm} New York); not checking."
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Check the site
         id: check
-        if: steps.window.outputs.skip != 'true'
         run: |
           # Three tries 30 s apart, so one dropped request is not an outage.
           for try in 1 2 3; do
@@ -70,7 +51,6 @@ jobs:
 
       - name: Open or close the outage issue
         id: issue
-        if: steps.window.outputs.skip != 'true'
         env:
           FAILED: ${{ steps.check.outputs.failed }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

@@ -5,7 +5,7 @@ Prices are us-east-2 list prices, checked 2026-12-14. The AWS project has a
 resources about 7 days ahead and can pause the project. The worst case is
 therefore a paused site, never a surprise bill.
 
-| Item | 24/7 | With overnight scale-to-zero (01:00–07:00 ET, default) |
+| Item | 24/7 (current) | With overnight scale-to-zero (01:00–07:00 ET, `schedule_enabled = true`) |
 |---|---|---|
 | t4g.small on-demand ($0.0168/hr) | $12.26 | $9.20 |
 | Public IPv4 ($0.005/hr, only while the node runs) | $3.65 | $2.74 |

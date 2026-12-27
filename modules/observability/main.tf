@@ -107,7 +107,9 @@ resource "aws_sns_topic_subscription" "email" {
 }
 
 ############################################################################
-# Alarms. Missing data = OK, so the overnight scale-to-zero stays quiet.
+# Alarms. Missing data = OK except for the status check: the node runs 24/7,
+# so no status data for 10 minutes means there is no node at all. The others
+# stay quiet through the few-minute gap of a node replacement.
 ############################################################################
 resource "aws_cloudwatch_metric_alarm" "status_check" {
   alarm_name          = "${var.name}-node-status-check"
@@ -120,7 +122,7 @@ resource "aws_cloudwatch_metric_alarm" "status_check" {
   evaluation_periods  = 2
   threshold           = 1
   comparison_operator = "GreaterThanOrEqualToThreshold"
-  treat_missing_data  = "notBreaching"
+  treat_missing_data  = "breaching"
   alarm_actions       = [aws_sns_topic.alerts.arn]
   ok_actions          = [aws_sns_topic.alerts.arn]
 }
@@ -190,7 +192,7 @@ resource "aws_cloudwatch_metric_alarm" "api_5xx" {
 
 ############################################################################
 # ASG events: failed launches, and replacements because the node was
-# unhealthy. Scheduled scale-ins (overnight) are not reported.
+# unhealthy. Scheduled scale-ins are not reported.
 ############################################################################
 resource "aws_cloudwatch_event_rule" "launch_failed" {
   name        = "${var.name}-node-launch-failed"
