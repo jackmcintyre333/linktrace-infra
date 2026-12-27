@@ -45,6 +45,25 @@ resource "cloudflare_dns_record" "app" {
   comment = "LinkTrace via Cloudflare Tunnel (managed by linktrace-infra)"
 }
 
+# Caching. Hashed /assets/ files are already cached at the edge by default
+# (static extensions, origin sends immutable 1y). These two zone settings
+# were first set in the dashboard; they are here so the code says so.
+
+# Smart Tiered Cache (free): edge misses go to an upper-tier Cloudflare data
+# centre, not the node, so only a few requests per asset ever reach the origin.
+resource "cloudflare_tiered_cache" "this" {
+  zone_id = data.cloudflare_zone.this.zone_id
+  value   = "on"
+}
+
+# 0 = respect the origin's Cache-Control. nginx sets it per path (immutable
+# assets, no-cache HTML); the default 4h override would cache no-cache files.
+resource "cloudflare_zone_setting" "browser_cache_ttl" {
+  zone_id    = data.cloudflare_zone.this.zone_id
+  setting_id = "browser_cache_ttl"
+  value      = 0
+}
+
 data "cloudflare_zero_trust_tunnel_cloudflared_token" "this" {
   account_id = var.account_id
   tunnel_id  = cloudflare_zero_trust_tunnel_cloudflared.this.id
