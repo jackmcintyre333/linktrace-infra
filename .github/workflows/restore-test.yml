@@ -4,8 +4,7 @@ name: Restore test
 # throwaway Postgres inside the cluster and checks it has data. The job comes
 # from the suspended pg-restore-test CronJob in linktrace-gitops.
 #
-# Run it monthly: Actions → Restore test → Run workflow. The node must be up
-# (07:00-01:00 America/New_York).
+# Run it monthly: Actions → Restore test → Run workflow. The node must be up.
 
 on:
   workflow_dispatch:
@@ -40,7 +39,7 @@ jobs:
             --filters Name=tag:Name,Values=linktrace-node Name=instance-state-name,Values=running \
             --query 'Reservations[].Instances[].InstanceId' --output text)
           if [[ -z "$id" || "$id" == "None" ]]; then
-            echo "::error::No running linktrace-node (is it inside the overnight scale-to-zero window?)"
+            echo "::error::No running linktrace-node (is the ASG scaled to zero?)"
             exit 1
           fi
           echo "id=${id}" >> "$GITHUB_OUTPUT"

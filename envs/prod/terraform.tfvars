@@ -2,7 +2,7 @@
 # GitHub secrets/variables (TF_VAR_*), because this repo is public.
 instance_type    = "t4g.small"
 max_nodes        = 1
-schedule_enabled = true
+schedule_enabled = false # up 24/7
 
 # Phase 2: set to your Cloudflare domain to create the tunnel, DNS record and
 # Web Analytics site.
